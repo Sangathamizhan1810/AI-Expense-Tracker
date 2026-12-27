@@ -2,12 +2,15 @@
 Budget Helpers Module
 =====================
 Handles monthly category budget persistence, real-time expense summation,
-utilization percentage computation, and 80%/100% threshold alert detection.
+utilization percentage computation, and 80%/100% threshold alert detection
+(supporting both Supabase and SQLite fallback).
 """
 
 from datetime import datetime
 import re
-from utils.db import get_db
+
+from utils import supabase_client as sb
+from utils.db import get_db, invalidate_db_cache
 
 MONTH_REGEX = re.compile(r'^\d{4}-(?:0[1-9]|1[0-2])$')
 
@@ -25,39 +28,19 @@ def normalize_month(month_str=None):
     return datetime.now().strftime('%Y-%m')
 
 
-def get_budgets_for_month(user_id, month=None):
-    """
-    Calculate budget status and real-time spending for all 8 categories for a given month.
-    Enforces strict user isolation (WHERE user_id = ?).
-    """
-    target_month = normalize_month(month)
-    db = get_db()
+def _month_date_bounds(target_month):
+    """Return (start_date_inclusive, end_date_exclusive) ISO strings for YYYY-MM."""
+    year, month = map(int, target_month.split('-'))
+    start_date = f"{year:04d}-{month:02d}-01"
+    if month == 12:
+        next_start = f"{year + 1:04d}-01-01"
+    else:
+        next_start = f"{year:04d}-{month + 1:02d}-01"
+    return start_date, next_start
 
-    # 1. Fetch all categories
-    cats = db.execute("SELECT id, name FROM categories ORDER BY name ASC").fetchall()
 
-    # 2. Fetch existing budget limits for user and target month
-    budget_rows = db.execute(
-        """
-        SELECT id, category_id, limit_amount
-        FROM budgets
-        WHERE user_id = ? AND month = ?
-        """,
-        (user_id, target_month)
-    ).fetchall()
+def _build_budget_summary(cats, budget_rows, spent_by_cat, target_month):
     budgets_by_cat = {row['category_id']: row for row in budget_rows}
-
-    # 3. Sum expenses for user in target month grouped by category
-    expense_rows = db.execute(
-        """
-        SELECT category_id, COALESCE(SUM(amount), 0.0) AS total_spent
-        FROM expenses
-        WHERE user_id = ? AND strftime('%Y-%m', expense_date) = ?
-        GROUP BY category_id
-        """,
-        (user_id, target_month)
-    ).fetchall()
-    spent_by_cat = {row['category_id']: float(row['total_spent']) for row in expense_rows}
 
     items = []
     total_budget = 0.0
@@ -127,6 +110,63 @@ def get_budgets_for_month(user_id, month=None):
     }
 
 
+def get_budgets_for_month(user_id, month=None):
+    """
+    Calculate budget status and real-time spending for all 8 categories for a given month.
+    Enforces strict user isolation (WHERE user_id = ?).
+    """
+    target_month = normalize_month(month)
+
+    if sb.is_supabase_enabled():
+        cats = sb.select('categories', columns='id,name', order='name.asc')
+        budget_rows = sb.select_all(
+            'budgets',
+            columns='id,category_id,limit_amount',
+            filters=[('user_id', f'eq.{int(user_id)}'), ('month', f'eq.{target_month}')],
+        )
+        start_date, next_start = _month_date_bounds(target_month)
+        expense_rows = sb.select_all(
+            'expenses',
+            columns='category_id,amount',
+            filters=[
+                ('user_id', f'eq.{int(user_id)}'),
+                ('expense_date', f'gte.{start_date}'),
+                ('expense_date', f'lt.{next_start}'),
+            ],
+        )
+        spent_by_cat = {}
+        for row in expense_rows:
+            cid = row['category_id']
+            spent_by_cat[cid] = spent_by_cat.get(cid, 0.0) + float(row['amount'])
+        return _build_budget_summary(cats, budget_rows, spent_by_cat, target_month)
+
+    db = get_db()
+
+    cats = db.execute("SELECT id, name FROM categories ORDER BY name ASC").fetchall()
+
+    budget_rows = db.execute(
+        """
+        SELECT id, category_id, limit_amount
+        FROM budgets
+        WHERE user_id = ? AND month = ?
+        """,
+        (user_id, target_month)
+    ).fetchall()
+
+    expense_rows = db.execute(
+        """
+        SELECT category_id, COALESCE(SUM(amount), 0.0) AS total_spent
+        FROM expenses
+        WHERE user_id = ? AND strftime('%Y-%m', expense_date) = ?
+        GROUP BY category_id
+        """,
+        (user_id, target_month)
+    ).fetchall()
+    spent_by_cat = {row['category_id']: float(row['total_spent']) for row in expense_rows}
+
+    return _build_budget_summary(cats, budget_rows, spent_by_cat, target_month)
+
+
 def set_or_update_budget(user_id, category_id, month, limit_amount):
     """
     Set or update a monthly spending limit for a category.
@@ -141,14 +181,39 @@ def set_or_update_budget(user_id, category_id, month, limit_amount):
     except (ValueError, TypeError):
         raise ValueError("Please provide a valid positive budget amount.")
 
+    try:
+        int_category_id = int(category_id)
+    except (ValueError, TypeError):
+        raise ValueError("Selected category does not exist.")
+
+    if sb.is_supabase_enabled():
+        cat = sb.select(
+            'categories',
+            columns='id',
+            filters=[('id', f'eq.{int_category_id}')],
+            single=True,
+        )
+        if not cat:
+            raise ValueError("Selected category does not exist.")
+        sb.upsert(
+            'budgets',
+            {
+                'user_id': int(user_id),
+                'category_id': int_category_id,
+                'month': target_month,
+                'limit_amount': float_limit,
+            },
+            on_conflict='user_id,category_id,month',
+        )
+        invalidate_db_cache()
+        return True
+
     db = get_db()
 
-    # Verify category exists
-    cat = db.execute("SELECT id FROM categories WHERE id = ?", (category_id,)).fetchone()
+    cat = db.execute("SELECT id FROM categories WHERE id = ?", (int_category_id,)).fetchone()
     if not cat:
         raise ValueError("Selected category does not exist.")
 
-    # SQLite upsert
     db.execute(
         """
         INSERT INTO budgets (user_id, category_id, month, limit_amount)
@@ -156,7 +221,7 @@ def set_or_update_budget(user_id, category_id, month, limit_amount):
         ON CONFLICT(user_id, category_id, month)
         DO UPDATE SET limit_amount = excluded.limit_amount
         """,
-        (user_id, int(category_id), target_month, float_limit)
+        (user_id, int_category_id, target_month, float_limit)
     )
     db.commit()
     return True
@@ -166,6 +231,14 @@ def delete_budget(budget_id, user_id):
     """
     Delete a budget record strictly matching id and user_id.
     """
+    if sb.is_supabase_enabled():
+        rows = sb.delete(
+            'budgets',
+            filters=[('id', f'eq.{int(budget_id)}'), ('user_id', f'eq.{int(user_id)}')],
+        )
+        invalidate_db_cache()
+        return len(rows) > 0
+
     db = get_db()
     cursor = db.execute(
         "DELETE FROM budgets WHERE id = ? AND user_id = ?",

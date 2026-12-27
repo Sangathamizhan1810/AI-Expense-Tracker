@@ -7,10 +7,11 @@ natural language categorization, budget alerts, and spending insights.
 
 import os
 
-from flask import Flask, render_template, g
+from flask import Flask, render_template, g, jsonify
 
 from config import Config
-from utils.db import init_app as init_db_app, init_db, get_db
+from utils.db import init_app as init_db_app, init_db, get_db, ensure_schema_migrations
+from utils.supabase_client import is_supabase_enabled, fetch_supabase_storage_stats
 
 
 def create_app():
@@ -25,9 +26,14 @@ def create_app():
     # Initialize database module
     init_db_app(app)
 
-    # Auto-initialize database on first run
+    # Auto-initialize database on first run and apply schema migrations
     with app.app_context():
-        if not os.path.exists(app.config['DATABASE']):
+        if is_supabase_enabled():
+            try:
+                init_db()
+            except Exception as exc:
+                app.logger.warning(f"Supabase startup check skipped: {exc}")
+        elif not os.path.exists(app.config['DATABASE']):
             init_db()
         else:
             # Ensure tables exist even if DB file is present
@@ -35,6 +41,8 @@ def create_app():
             cursor = db.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='users'")
             if cursor.fetchone() is None:
                 init_db()
+            else:
+                ensure_schema_migrations()
 
     # Register blueprints
     from auth import auth_bp
@@ -50,14 +58,39 @@ def create_app():
     app.register_blueprint(dashboard_bp)
 
     # ── Routes ──────────────────────────────────────────────
-    from flask import redirect, url_for
+    from flask import redirect, url_for, send_from_directory, make_response
 
     @app.route('/')
     def index():
         """Landing page / home."""
         if g.get('user'):
             return redirect(url_for('dashboard.index'))
-        return render_template('index.html')
+        supabase_storage = fetch_supabase_storage_stats()
+        return render_template('index.html', supabase_storage=supabase_storage)
+
+    @app.route('/api/supabase-storage')
+    def api_supabase_storage():
+        """Return live Supabase database and storage usage statistics as JSON."""
+        return jsonify(fetch_supabase_storage_stats())
+
+    @app.route('/sw.js')
+    def service_worker():
+        """Serve the PWA service worker at root scope."""
+        response = make_response(
+            send_from_directory(
+                os.path.join(app.static_folder, 'js'),
+                'sw.js',
+                mimetype='application/javascript',
+            )
+        )
+        response.headers['Cache-Control'] = 'no-cache, no-store, must-revalidate'
+        response.headers['Service-Worker-Allowed'] = '/'
+        return response
+
+    @app.route('/offline')
+    def offline():
+        """Offline fallback view cached by the service worker."""
+        return render_template('offline.html')
 
     # ── Context Processor ───────────────────────────────────
 

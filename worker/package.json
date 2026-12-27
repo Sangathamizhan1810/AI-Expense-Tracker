@@ -8,7 +8,8 @@
     "export-model": "python scripts/export_model.py",
     "types": "wrangler types --config ../wrangler.jsonc",
     "typecheck": "tsc --noEmit",
-    "build": "npm run sync-assets && npm run typecheck",
+    "build": "npm run sync-assets && npm run types && npm run typecheck",
+    "check": "npm run build && wrangler deploy --config ../wrangler.jsonc --dry-run",
     "dev": "npm run sync-assets && wrangler dev --config ../wrangler.jsonc",
     "deploy:dry-run": "npm run build && wrangler deploy --config ../wrangler.jsonc --dry-run",
     "deploy": "npm run build && wrangler deploy --config ../wrangler.jsonc"

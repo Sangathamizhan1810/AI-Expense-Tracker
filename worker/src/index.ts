@@ -502,7 +502,7 @@ app.get('/', async (c) => {
   const storage = await getSupabaseStorageStats(c.env);
   return c.html(
     renderLayout({
-      title: 'Home',
+      title: "Sanga Expense's",
       activeEndpoint: 'index',
       currentUser: null,
       flashes: c.get('flashesToRead'),
@@ -1137,7 +1137,7 @@ app.get('/dashboard', async (c) => {
   const payload = await getFullDashboardPayload(c.env, user.id, month);
   return c.html(
     renderLayout({
-      title: `Dashboard — ${payload.audit_window.label}`,
+      title: `Dashboard — Last 3 Months Audit (${payload.audit_window.label})`,
       activeEndpoint: 'dashboard.index',
       currentUser: user,
       activeAlertCount: c.get('activeAlertCount'),

@@ -104,7 +104,7 @@ export interface FullDashboardPayload {
   audit_window: {
     months: string[];
     label: string;
-    month_count: number;
+    months_count: number;
     end_month: string;
   };
   kpis: {
@@ -134,6 +134,7 @@ export interface FullDashboardPayload {
     colors: string[];
     icons: string[];
     total_spent: number;
+    window_months: string[];
     window_label: string;
   };
   spending_trends: {
@@ -148,6 +149,7 @@ export interface FullDashboardPayload {
     percentages: number[];
     colors: string[];
     has_data: boolean;
+    window_months: string[];
     window_label: string;
   };
   insights: {
@@ -476,7 +478,7 @@ export async function getFullDashboardPayload(
     audit_window: {
       months: currWindow,
       label: currWindowLabel,
-      month_count: AUDIT_WINDOW_MONTHS,
+      months_count: AUDIT_WINDOW_MONTHS,
       end_month: endMonth,
     },
     kpis: {
@@ -500,6 +502,7 @@ export async function getFullDashboardPayload(
       colors: distColors,
       icons: distIcons,
       total_spent: currTotalSpent,
+      window_months: currWindow,
       window_label: currWindowLabel,
     },
     spending_trends: {
@@ -514,6 +517,7 @@ export async function getFullDashboardPayload(
       percentages: bvaDisplay.map((r) => r.pct),
       colors: bvaDisplay.map((r) => r.color),
       has_data: bvaDisplay.some((r) => r.budget > 0 || r.actual > 0),
+      window_months: currWindow,
       window_label: currWindowLabel,
     },
     insights: {

@@ -301,7 +301,7 @@ export function renderLayout(opts: LayoutOptions): string {
                 <polyline points="7 10 12 15 17 10"/>
                 <line x1="12" y1="15" x2="12" y2="3"/>
               </svg>
-              <span>Download</span>
+              <span>Download App</span>
             </button>
             <button type="button" class="theme-toggle-btn js-theme-toggle" id="public-theme-toggle-btn" aria-label="Toggle light or dark theme" title="Toggle theme">
               <svg class="theme-toggle-icon theme-toggle-icon--moon" viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>
@@ -396,14 +396,48 @@ export function renderLayout(opts: LayoutOptions): string {
 }
 
 export function renderLandingPage(storage: SupabaseStorageStats): string {
-  const statusLabel = storage.status === 'live' ? 'Live' : storage.status === 'unconfigured' ? 'Unconfigured' : 'Error';
-  const badgeClass = storage.status === 'live' ? 'is-live' : 'is-error';
-  const dbPct = Math.min(100, Math.max(0, storage.db_used_pct || 0));
+  const ssStatus = storage.status || 'checking';
+  const stateClass =
+    ssStatus === 'live'
+      ? 'is-live'
+      : ssStatus === 'error'
+        ? 'is-error'
+        : ssStatus === 'unconfigured'
+          ? 'is-warn'
+          : 'is-checking';
+  const badgeText =
+    ssStatus === 'live'
+      ? 'Live'
+      : ssStatus === 'unconfigured'
+        ? 'Local'
+        : ssStatus === 'error'
+          ? 'Offline'
+          : 'Checking';
+  const subtitleText =
+    ssStatus === 'live'
+      ? `Connected to Supabase Postgres${storage.project_ref ? ` &middot; ${escapeHtml(storage.project_ref)}` : ''}`
+      : ssStatus === 'unconfigured'
+        ? 'Supabase unconfigured &mdash; local fallback active'
+        : ssStatus === 'error'
+          ? escapeHtml(storage.error || 'Unable to reach Supabase storage telemetry')
+          : 'Connecting to Supabase storage telemetry…';
+
+  const ssPct = Math.max(0, Math.min(100, Number(storage.db_used_pct || 0)));
+  const fillAlertClass = ssPct >= 95 ? 'is-danger' : ssPct >= 80 ? 'is-warning' : '';
+  const tableEntries = Object.entries(storage.tables || {});
+  const tablesHtml =
+    tableEntries.length > 0
+      ? tableEntries.map(([tbl, cnt]) => `${escapeHtml(tbl)}: ${cnt}`).join(' &middot; ')
+      : 'Auto-refreshes every 15s';
 
   return `
-  <section class="hero" id="hero">
+  <section class="hero hero--minimal" id="hero">
     <div class="hero-content">
-      <h1 class="hero-title">Sanga Expense's</h1>
+      <div class="hero-brand-lockup">
+        <span class="brand-icon hero-brand-glyph" aria-hidden="true">₹</span>
+        <h1 class="hero-title hero-title--brand">Sanga Expense's</h1>
+      </div>
+
       <div class="hero-actions">
         <a href="/auth/register" class="btn btn--primary btn--lg" id="cta-register">Get Started</a>
         <a href="/auth/login" class="btn btn--secondary btn--lg" id="cta-login">Sign In</a>
@@ -416,85 +450,171 @@ export function renderLandingPage(storage: SupabaseStorageStats): string {
           <span>Download</span>
         </button>
       </div>
-    </div>
-  </section>
 
-  <section class="storage-panel-wrap" style="max-width: 720px; margin: 0 auto var(--space-2xl);">
-    <div class="card storage-panel" id="supabase-storage-panel" style="padding: var(--space-xl); border: 1px solid var(--border-hairline); background: var(--bg-surface);">
-      <div style="display: flex; justify-content: space-between; align-items: center; gap: var(--space-sm); margin-bottom: var(--space-md); flex-wrap: wrap;">
-        <div>
-          <h2 style="margin: 0; font-size: 1.05rem; font-weight: 600;">Live Supabase Storage</h2>
-          <span class="text-muted" style="font-size: var(--font-size-xs);" id="storage-project-ref">
-            ${storage.project_ref ? `Project: ${escapeHtml(storage.project_ref)}` : 'Postgres Cloud Storage'}
-          </span>
+      <div class="storage-panel card" id="supabase-storage-panel" aria-live="polite">
+        <div class="storage-panel-header">
+          <div class="storage-panel-title-group">
+            <span class="storage-live-dot ${stateClass}" id="storage-live-dot" aria-hidden="true"></span>
+            <div class="storage-panel-heading">
+              <h2 class="storage-panel-title">Live Supabase Storage</h2>
+              <p class="storage-panel-subtitle" id="storage-status-text">${subtitleText}</p>
+            </div>
+          </div>
+          <div class="storage-panel-meta">
+            <span class="storage-status-badge ${stateClass}" id="storage-status-badge">${badgeText}</span>
+            <button type="button" class="storage-refresh-btn" id="storage-refresh-btn" title="Refresh live storage" aria-label="Refresh Supabase storage telemetry">
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="23 4 23 10 17 10"/>
+                <polyline points="1 20 1 14 7 14"/>
+                <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/>
+              </svg>
+            </button>
+          </div>
         </div>
-        <span class="storage-status-badge ${badgeClass}" id="storage-status-badge" style="font-size: 11px; font-weight: 600; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--border-hairline);">
-          ● ${escapeHtml(statusLabel)}
-        </span>
-      </div>
 
-      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--space-md); margin-bottom: var(--space-md);">
-        <div style="padding: var(--space-md); background: var(--bg-ground); border: 1px solid var(--border-hairline); border-radius: var(--radius-sm);">
-          <div style="font-size: 11px; color: var(--text-muted); margin-bottom: 4px;">DB Used</div>
-          <div class="num-tabular" style="font-size: 1.15rem; font-weight: 600;" id="storage-db-used">${storage.db_used_mb.toFixed(2)} MB</div>
-          <div style="font-size: 11px; color: var(--text-secondary);" id="storage-db-quota">of ${storage.db_quota_mb.toFixed(0)} MB</div>
-        </div>
-        <div style="padding: var(--space-md); background: var(--bg-ground); border: 1px solid var(--border-hairline); border-radius: var(--radius-sm);">
-          <div style="font-size: 11px; color: var(--text-muted); margin-bottom: 4px;">DB Available</div>
-          <div class="num-tabular" style="font-size: 1.15rem; font-weight: 600; color: var(--success);" id="storage-db-available">${storage.db_available_mb.toFixed(2)} MB</div>
-          <div style="font-size: 11px; color: var(--text-secondary);" id="storage-db-pct">${storage.db_used_pct.toFixed(2)}% used</div>
-        </div>
-        <div style="padding: var(--space-md); background: var(--bg-ground); border: 1px solid var(--border-hairline); border-radius: var(--radius-sm);">
-          <div style="font-size: 11px; color: var(--text-muted); margin-bottom: 4px;">Total Free Tier Left</div>
-          <div class="num-tabular" style="font-size: 1.15rem; font-weight: 600;" id="storage-total-available">${storage.total_available_mb.toFixed(2)} MB</div>
-          <div style="font-size: 11px; color: var(--text-secondary);" id="storage-total-rows">${storage.total_rows} total rows</div>
-        </div>
-      </div>
+        <div class="storage-metrics-grid">
+          <div class="storage-metric-box">
+            <span class="storage-metric-label">Used Storage</span>
+            <strong class="storage-metric-value" id="storage-used-value">${storage.total_used_mb.toFixed(2)} MB</strong>
+            <span class="storage-metric-sub" id="storage-used-sub">DB ${storage.db_used_mb.toFixed(2)} MB &middot; Files ${storage.file_used_mb.toFixed(2)} MB</span>
+          </div>
 
-      <div style="width: 100%; height: 6px; background: var(--border-hairline); border-radius: 3px; overflow: hidden; margin-bottom: 8px;">
-        <div id="storage-progress-bar" style="height: 100%; width: ${dbPct}%; background: var(--success); transition: width 0.3s ease;"></div>
-      </div>
+          <div class="storage-metric-box">
+            <span class="storage-metric-label">Available Storage</span>
+            <strong class="storage-metric-value" id="storage-available-value">${storage.total_available_mb.toFixed(2)} MB</strong>
+            <span class="storage-metric-sub" id="storage-available-sub">of ${Math.round(storage.total_quota_mb)} MB free-tier quota</span>
+          </div>
 
-      <div style="display: flex; justify-content: space-between; align-items: center; font-size: 11px; color: var(--text-muted); flex-wrap: wrap; gap: 6px;">
-        <span id="storage-tables-summary">
-          users: ${storage.tables.users ?? 0} &bull; categories: ${storage.tables.categories ?? 0} &bull; expenses: ${storage.tables.expenses ?? 0} &bull; budgets: ${storage.tables.budgets ?? 0}
-        </span>
-        <span id="storage-updated-at">Updated ${escapeHtml(storage.fetched_at)}</span>
+          <div class="storage-metric-box">
+            <span class="storage-metric-label">Database Quota</span>
+            <strong class="storage-metric-value" id="storage-db-value">${storage.db_used_mb.toFixed(2)} / ${Math.round(storage.db_quota_mb)} MB</strong>
+            <span class="storage-metric-sub" id="storage-db-available-sub">${storage.db_available_mb.toFixed(2)} MB free &middot; ${storage.total_rows} rows</span>
+          </div>
+        </div>
+
+        <div class="storage-progress-wrap">
+          <div class="storage-progress-header">
+            <span>Database Capacity Used</span>
+            <span class="storage-progress-pct" id="storage-pct-label">${ssPct.toFixed(2)}%</span>
+          </div>
+          <div class="storage-progress-track" role="progressbar" aria-label="Database storage utilization" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${ssPct.toFixed(2)}" id="storage-progress-bar">
+            <div class="storage-progress-fill ${fillAlertClass}" id="storage-progress-fill" style="width: ${ssPct.toFixed(2)}%;"></div>
+          </div>
+        </div>
+
+        <div class="storage-panel-footer">
+          <span class="storage-tables-summary" id="storage-tables-summary">${tablesHtml}</span>
+          <span class="storage-updated-at" id="storage-updated-at">Updated ${escapeHtml(storage.fetched_at)}</span>
+        </div>
       </div>
     </div>
   </section>
 
   <script>
-    (function() {
-      async function refreshStorage() {
-        try {
-          const res = await fetch('/api/supabase-storage', { cache: 'no-store' });
-          if (!res.ok) return;
-          const d = await res.json();
-          const badge = document.getElementById('storage-status-badge');
-          if (badge) {
-            badge.textContent = d.status === 'live' ? '● Live' : (d.status === 'unconfigured' ? '● Unconfigured' : '● Error');
-          }
-          const el = (id) => document.getElementById(id);
-          if (el('storage-db-used')) el('storage-db-used').textContent = Number(d.db_used_mb || 0).toFixed(2) + ' MB';
-          if (el('storage-db-quota')) el('storage-db-quota').textContent = 'of ' + Number(d.db_quota_mb || 500).toFixed(0) + ' MB';
-          if (el('storage-db-available')) el('storage-db-available').textContent = Number(d.db_available_mb || 0).toFixed(2) + ' MB';
-          if (el('storage-db-pct')) el('storage-db-pct').textContent = Number(d.db_used_pct || 0).toFixed(2) + '% used';
-          if (el('storage-total-available')) el('storage-total-available').textContent = Number(d.total_available_mb || 0).toFixed(2) + ' MB';
-          if (el('storage-total-rows')) el('storage-total-rows').textContent = (d.total_rows || 0) + ' total rows';
-          if (el('storage-progress-bar')) el('storage-progress-bar').style.width = Math.min(100, Math.max(0, Number(d.db_used_pct || 0))) + '%';
-          if (el('storage-tables-summary') && d.tables) {
-            el('storage-tables-summary').textContent =
-              'users: ' + (d.tables.users || 0) +
-              ' • categories: ' + (d.tables.categories || 0) +
-              ' • expenses: ' + (d.tables.expenses || 0) +
-              ' • budgets: ' + (d.tables.budgets || 0);
-          }
-          if (el('storage-updated-at') && d.fetched_at) el('storage-updated-at').textContent = 'Updated ' + d.fetched_at;
-        } catch (_e) {}
+  (function () {
+    const STORAGE_ENDPOINT = '/api/supabase-storage';
+    const REFRESH_INTERVAL_MS = 15000;
+    const liveDot = document.getElementById('storage-live-dot');
+    const statusBadge = document.getElementById('storage-status-badge');
+    const statusText = document.getElementById('storage-status-text');
+    const usedVal = document.getElementById('storage-used-value');
+    const usedSub = document.getElementById('storage-used-sub');
+    const availVal = document.getElementById('storage-available-value');
+    const availSub = document.getElementById('storage-available-sub');
+    const dbVal = document.getElementById('storage-db-value');
+    const dbAvailSub = document.getElementById('storage-db-available-sub');
+    const pctLabel = document.getElementById('storage-pct-label');
+    const progressBar = document.getElementById('storage-progress-bar');
+    const progressFill = document.getElementById('storage-progress-fill');
+    const tablesSummary = document.getElementById('storage-tables-summary');
+    const updatedAt = document.getElementById('storage-updated-at');
+    const refreshBtn = document.getElementById('storage-refresh-btn');
+    if (!liveDot) return;
+
+    function fmtMb(val) {
+      const num = Number(val);
+      return Number.isFinite(num) ? num.toFixed(2) : '0.00';
+    }
+    function fmtTime(isoStr) {
+      if (!isoStr) return 'Updated ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      const parsed = new Date(isoStr);
+      if (Number.isNaN(parsed.getTime())) return 'Updated ' + isoStr;
+      return 'Updated ' + parsed.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    }
+    function applyStatusClass(el, stateClass) {
+      if (!el) return;
+      el.classList.remove('is-live', 'is-warn', 'is-error', 'is-checking');
+      el.classList.add(stateClass);
+    }
+    function renderStorage(data) {
+      if (!data || typeof data !== 'object') return;
+      const status = data.status || (data.success ? 'live' : 'error');
+      let stateClass = 'is-checking';
+      let badgeText = 'Checking';
+      let subtitle = 'Connecting to Supabase storage telemetry…';
+      if (status === 'live') {
+        stateClass = 'is-live';
+        badgeText = 'Live';
+        subtitle = data.project_ref ? 'Connected to Supabase Postgres · ' + data.project_ref : 'Connected to Supabase Postgres';
+      } else if (status === 'unconfigured') {
+        stateClass = 'is-warn';
+        badgeText = 'Local';
+        subtitle = 'Supabase unconfigured — local fallback active';
+      } else if (status === 'error' || status === 'offline') {
+        stateClass = 'is-error';
+        badgeText = 'Offline';
+        subtitle = data.error || 'Unable to reach Supabase storage telemetry';
       }
-      setInterval(refreshStorage, 15000);
-    })();
+      applyStatusClass(liveDot, stateClass);
+      applyStatusClass(statusBadge, stateClass);
+      statusBadge.textContent = badgeText;
+      statusText.textContent = subtitle;
+      if (data.total_used_mb !== undefined && data.total_used_mb !== null) usedVal.textContent = fmtMb(data.total_used_mb) + ' MB';
+      if (data.db_used_mb !== undefined && data.file_used_mb !== undefined) usedSub.textContent = 'DB ' + fmtMb(data.db_used_mb) + ' MB · Files ' + fmtMb(data.file_used_mb) + ' MB';
+      if (data.total_available_mb !== undefined && data.total_available_mb !== null) availVal.textContent = fmtMb(data.total_available_mb) + ' MB';
+      if (data.total_quota_mb !== undefined && data.total_quota_mb !== null) availSub.textContent = 'of ' + Math.round(Number(data.total_quota_mb)) + ' MB free-tier quota';
+      if (data.db_used_mb !== undefined && data.db_quota_mb !== undefined) dbVal.textContent = fmtMb(data.db_used_mb) + ' / ' + Math.round(Number(data.db_quota_mb)) + ' MB';
+      if (data.db_available_mb !== undefined) {
+        const rowsSuffix = data.total_rows !== undefined && data.total_rows !== null ? ' · ' + data.total_rows + ' rows' : '';
+        dbAvailSub.textContent = fmtMb(data.db_available_mb) + ' MB free' + rowsSuffix;
+      }
+      const pct = Math.max(0, Math.min(100, Number(data.db_used_pct || 0)));
+      pctLabel.textContent = pct.toFixed(2) + '%';
+      progressFill.style.width = pct.toFixed(2) + '%';
+      progressFill.classList.remove('is-warning', 'is-danger');
+      if (pct >= 95) progressFill.classList.add('is-danger');
+      else if (pct >= 80) progressFill.classList.add('is-warning');
+      if (progressBar) progressBar.setAttribute('aria-valuenow', pct.toFixed(2));
+      if (data.tables && typeof data.tables === 'object') {
+        const parts = Object.entries(data.tables).map(function (entry) { return entry[0] + ': ' + entry[1]; });
+        tablesSummary.textContent = parts.length ? parts.join(' · ') : 'Auto-refreshes every 15s';
+      }
+      updatedAt.textContent = fmtTime(data.fetched_at);
+    }
+    async function fetchStorageStats() {
+      if (refreshBtn) refreshBtn.classList.add('is-spinning');
+      try {
+        const res = await fetch(STORAGE_ENDPOINT, { method: 'GET', headers: { 'Accept': 'application/json' }, cache: 'no-store' });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const payload = await res.json();
+        renderStorage(payload);
+      } catch (_err) {
+        if (statusBadge && statusBadge.textContent.trim() === 'Checking') {
+          applyStatusClass(liveDot, 'is-error');
+          applyStatusClass(statusBadge, 'is-error');
+          statusBadge.textContent = 'Offline';
+          statusText.textContent = 'Live storage endpoint unavailable';
+        }
+      } finally {
+        if (refreshBtn) refreshBtn.classList.remove('is-spinning');
+      }
+    }
+    document.addEventListener('DOMContentLoaded', function () {
+      if (refreshBtn) refreshBtn.addEventListener('click', fetchStorageStats);
+      fetchStorageStats();
+      setInterval(fetchStorageStats, REFRESH_INTERVAL_MS);
+    });
+  })();
   </script>`;
 }
 
@@ -826,17 +946,22 @@ export function renderDashboardPage(month: string, payload: FullDashboardPayload
     <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: var(--space-md); margin-bottom: var(--space-xl); padding-bottom: var(--space-md); border-bottom: 1px solid var(--border-hairline);">
       <div>
         <div style="font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); font-weight: 600; margin-bottom: 2px;">
-          Last 3 Months Audit &bull; ${escapeHtml(audit_window.label)}
+          Financial Analytics &amp; Overview
         </div>
-        <h1 style="font-size: 1.5rem; font-weight: 600; letter-spacing: -0.02em; color: var(--text-primary); margin: 0;">
-          Last 3 Months Cash Flow &amp; Runway
-        </h1>
+        <div style="display: flex; align-items: center; gap: var(--space-sm); flex-wrap: wrap;">
+          <h1 style="font-size: 1.5rem; font-weight: 600; letter-spacing: -0.02em; color: var(--text-primary); margin: 0;">
+            Last 3 Months Audit
+          </h1>
+          <span id="dashboard-audit-badge" style="font-size: 11px; font-family: var(--font-mono); font-weight: 600; padding: 2px 8px; border-radius: var(--radius-sm); background: var(--bg-raised); border: 1px solid var(--border-hairline); color: var(--text-secondary);">
+            ${escapeHtml(audit_window.label)}
+          </span>
+        </div>
       </div>
       <div style="display: flex; align-items: center; gap: var(--space-sm); flex-wrap: wrap;">
         <form id="month-select-form" method="GET" action="/dashboard" style="display: flex; align-items: center; gap: 4px;">
-          <button type="button" class="btn btn--secondary" id="prev-month-btn" style="padding: 0.4rem 0.65rem; font-size: 12px;" title="Previous Month">&larr;</button>
-          <input type="month" name="month" id="dashboard-month-input" class="form-input" value="${escapeHtml(month)}" style="padding: 0.4rem 0.75rem; width: auto; font-size: 12px; cursor: pointer; font-family: var(--font-mono);">
-          <button type="button" class="btn btn--secondary" id="next-month-btn" style="padding: 0.4rem 0.65rem; font-size: 12px;" title="Next Month">&rarr;</button>
+          <button type="button" class="btn btn--secondary" id="prev-month-btn" style="padding: 0.4rem 0.65rem; font-size: 12px;" title="Previous Audit End Month">&larr;</button>
+          <input type="month" name="month" id="dashboard-month-input" class="form-input" value="${escapeHtml(month)}" title="Select end month for Last 3 Months Audit" style="padding: 0.4rem 0.75rem; width: auto; font-size: 12px; cursor: pointer; font-family: var(--font-mono);">
+          <button type="button" class="btn btn--secondary" id="next-month-btn" style="padding: 0.4rem 0.65rem; font-size: 12px;" title="Next Audit End Month">&rarr;</button>
         </form>
         <a href="/expenses/" class="btn btn--secondary" style="font-size: 12px; padding: 0.4rem 0.85rem;">View Ledger</a>
         <button type="button" class="btn btn--primary js-open-entry-chooser" style="font-size: 12px; padding: 0.4rem 0.85rem;">+ Add Expense</button>
@@ -845,12 +970,12 @@ export function renderDashboardPage(month: string, payload: FullDashboardPayload
 
     <div class="runway-strip">
       <div class="runway-cell">
-        <div style="font-size: var(--font-size-xs); color: var(--text-muted); font-weight: 500; margin-bottom: 6px;">Last 3 Months Spend (${escapeHtml(audit_window.label)})</div>
+        <div style="font-size: var(--font-size-xs); color: var(--text-muted); font-weight: 500; margin-bottom: 6px;">Last 3 Months Spend</div>
         <div class="num-tabular" style="font-size: 1.65rem; font-weight: 600; color: var(--text-primary); margin-bottom: 4px;">₹${fmtMoney(kpis.total_spent)}</div>
-        <div style="font-size: 11px; color: var(--text-secondary);">${kpis.expense_count} recorded transaction${kpis.expense_count !== 1 ? 's' : ''}</div>
+        <div style="font-size: 11px; color: var(--text-secondary);">${kpis.expense_count} transaction${kpis.expense_count !== 1 ? 's' : ''} · ${escapeHtml(kpis.window_label)}</div>
       </div>
       <div class="runway-cell">
-        <div style="font-size: var(--font-size-xs); color: var(--text-muted); font-weight: 500; margin-bottom: 6px;">3-Month Headroom</div>
+        <div style="font-size: var(--font-size-xs); color: var(--text-muted); font-weight: 500; margin-bottom: 6px;">3-Month Budget Headroom</div>
         ${headroomHtml}
       </div>
       <div class="runway-cell">
@@ -859,10 +984,10 @@ export function renderDashboardPage(month: string, payload: FullDashboardPayload
         <div style="width: 100%; height: 4px; background: var(--border-hairline); border-radius: 2px; overflow: hidden; margin-top: 6px; margin-bottom: 4px;">
           <div style="height: 100%; width: ${utilPct}%; background: ${barBg};"></div>
         </div>
-        <div style="font-size: 11px; color: var(--text-secondary);">${kpis.active_budgets_count} categor${kpis.active_budgets_count !== 1 ? 'ies' : 'y'} monitored</div>
+        <div style="font-size: 11px; color: var(--text-secondary);">${kpis.active_budgets_count} categor${kpis.active_budgets_count !== 1 ? 'ies' : 'y'} audited</div>
       </div>
       <div class="runway-cell">
-        <div style="font-size: var(--font-size-xs); color: var(--text-muted); font-weight: 500; margin-bottom: 6px;">Primary Outflow (3M)</div>
+        <div style="font-size: var(--font-size-xs); color: var(--text-muted); font-weight: 500; margin-bottom: 6px;">Primary Outflow (3 Months)</div>
         ${topCatHtml}
       </div>
     </div>
@@ -884,14 +1009,15 @@ export function renderDashboardPage(month: string, payload: FullDashboardPayload
         <div class="terminal-card" style="min-height: 380px; display: flex; flex-direction: column;">
           <div class="terminal-card-header">
             <div>
-              <h3 class="terminal-card-title">Last 3 Months Budget vs. Actual</h3>
-              <span class="terminal-card-meta">3-month aggregated limits vs. actual spend (${escapeHtml(audit_window.label)})</span>
+              <h3 class="terminal-card-title">Last 3 Months Audit: Budget vs. Actual Outflow</h3>
+              <span class="terminal-card-meta">Aggregated 3-month thresholds vs. recorded spend (${escapeHtml(kpis.window_label)})</span>
             </div>
+            <span style="font-size: 11px; font-family: var(--font-mono); color: var(--text-muted);">3M AUDIT</span>
           </div>
           <div style="position: relative; flex: 1; min-height: 280px;">
             <canvas id="budgetBarChart"></canvas>
             <div id="bar-empty-notice" style="display: none; text-align: center; color: var(--text-muted); font-size: var(--font-size-xs); padding: var(--space-2xl) 0;">
-              No active budgets or expenses recorded for comparison in this 3-month window
+              No active budgets or expenses recorded for the Last 3 Months Audit (${escapeHtml(kpis.window_label)})
             </div>
           </div>
         </div>
@@ -901,25 +1027,25 @@ export function renderDashboardPage(month: string, payload: FullDashboardPayload
         <div class="terminal-card" style="min-height: 340px; display: flex; flex-direction: column;">
           <div class="terminal-card-header">
             <div>
-              <h3 class="terminal-card-title">Category Distribution (Last 3 Months)</h3>
-              <span class="terminal-card-meta">Percentage share across ${escapeHtml(audit_window.label)}</span>
+              <h3 class="terminal-card-title">Category Distribution · Last 3 Months Audit</h3>
+              <span class="terminal-card-meta">Percentage share of 3-month spend (${escapeHtml(kpis.window_label)})</span>
             </div>
           </div>
           <div style="position: relative; flex: 1; display: flex; align-items: center; justify-content: center; min-height: 220px;">
             <canvas id="categoryDonutChart"></canvas>
-            <div id="donut-empty-notice" style="display: none; text-align: center; color: var(--text-muted); font-size: var(--font-size-xs);">No expense data recorded for this 3-month audit window</div>
+            <div id="donut-empty-notice" style="display: none; text-align: center; color: var(--text-muted); font-size: var(--font-size-xs);">No expense data recorded for this Last 3 Months Audit window (${escapeHtml(kpis.window_label)})</div>
           </div>
         </div>
 
         <div class="terminal-card">
           <div class="terminal-card-header">
             <div>
-              <h3 class="terminal-card-title">Last 3 Months Spending Audit</h3>
-              <span class="terminal-card-meta">${escapeHtml(audit_window.label)} vs ${escapeHtml(insights.prev_window_label)}</span>
+              <h3 class="terminal-card-title">Spending Intelligence · Last 3 Months Audit</h3>
+              <span class="terminal-card-meta">Deterministic comparison: ${escapeHtml(insights.window_label)} vs ${escapeHtml(insights.prev_window_label)}</span>
             </div>
           </div>
           <div style="margin-bottom: var(--space-md);">
-            <div style="font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); font-weight: 600; margin-bottom: 6px;">Key Observations</div>
+            <div style="font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); font-weight: 600; margin-bottom: 6px;">Key Observations (Last 3 Months)</div>
             ${obsHtml}
           </div>
           <div>

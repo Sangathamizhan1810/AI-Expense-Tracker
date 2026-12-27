@@ -14,9 +14,9 @@
             <a href="{{ url_for('expenses.export_csv', category=selected_category, start_date=start_date, end_date=end_date, sort=sort_by, order=sort_order) }}" class="btn btn--secondary">
                 Export CSV
             </a>
-            <a href="{{ url_for('expenses.add') }}" class="btn btn--primary">
+            <button type="button" class="btn btn--primary js-open-entry-chooser">
                 + Add Expense
-            </a>
+            </button>
         </div>
     </div>
 
@@ -175,7 +175,7 @@
                     {% if selected_category or start_date or end_date %}
                         <a href="{{ url_for('expenses.index') }}" class="btn btn--secondary">Reset Filters</a>
                     {% endif %}
-                    <a href="{{ url_for('expenses.add') }}" class="btn btn--primary">+ Add First Expense</a>
+                    <button type="button" class="btn btn--primary js-open-entry-chooser">+ Add First Expense</button>
                 </div>
             </div>
         {% endif %}

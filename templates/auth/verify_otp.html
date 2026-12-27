@@ -1,0 +1,110 @@
+{% extends "base.html" %}
+
+{% block title %}{{ 'Verify Email' if mode == 'signup_verify' else 'Verify Reset OTP' }}{% endblock %}
+
+{% block content %}
+<div class="auth-page">
+    <div class="auth-card card">
+        <div class="auth-header">
+            <div class="brand-icon" style="margin: 0 auto var(--space-md); width: 48px; height: 48px; font-size: 1.5rem;">₹</div>
+            <h1>{{ 'Verify Your Email' if mode == 'signup_verify' else 'Enter Reset OTP' }}</h1>
+            <p>
+                Enter the 6-digit code sent to
+                <strong style="color: var(--text-primary);">{{ email or 'your email' }}</strong>.
+                Valid for {{ expiry_minutes }} minutes.
+            </p>
+        </div>
+
+        <form
+            action="{{ url_for('auth.verify_email') if mode == 'signup_verify' else url_for('auth.verify_reset_otp') }}"
+            method="POST"
+            class="auth-form js-auth-form js-otp-form"
+        >
+            {% if email %}
+                <input type="hidden" name="email" value="{{ email }}">
+            {% else %}
+                <div class="form-group">
+                    <label for="otp-email" class="form-label">Email Address</label>
+                    <input
+                        type="email"
+                        id="otp-email"
+                        name="email"
+                        class="form-input"
+                        placeholder="name@example.com"
+                        required
+                        autocomplete="email"
+                    >
+                </div>
+            {% endif %}
+
+            <div class="form-group">
+                <label for="otp-single-input" class="form-label">6-Digit Verification Code</label>
+                <div class="otp-boxes" id="otp-boxes" aria-label="6-digit OTP input">
+                    {% for i in range(6) %}
+                    <input
+                        type="text"
+                        inputmode="numeric"
+                        pattern="[0-9]"
+                        maxlength="1"
+                        class="otp-box js-otp-digit"
+                        data-index="{{ i }}"
+                        autocomplete="{{ 'one-time-code' if i == 0 else 'off' }}"
+                        aria-label="OTP digit {{ i + 1 }}"
+                        {% if i == 0 %}autofocus{% endif %}
+                    >
+                    {% endfor %}
+                </div>
+                <input
+                    type="text"
+                    id="otp-single-input"
+                    name="otp"
+                    class="form-input otp-fallback-input"
+                    inputmode="numeric"
+                    pattern="\d{6}"
+                    maxlength="6"
+                    placeholder="Enter 6-digit code"
+                    required
+                    autocomplete="one-time-code"
+                >
+            </div>
+
+            <button type="submit" class="btn btn--primary btn--block btn--lg js-submit-btn">
+                <span>{{ 'Verify & Activate Account' if mode == 'signup_verify' else 'Verify OTP' }}</span>
+                <span aria-hidden="true">&rarr;</span>
+            </button>
+        </form>
+
+        {% if email %}
+        <form action="{{ url_for('auth.resend_otp') }}" method="POST" class="auth-resend-row">
+            <input type="hidden" name="purpose" value="{{ mode }}">
+            <input type="hidden" name="email" value="{{ email }}">
+            <span class="auth-resend-text">Didn't receive the code?</span>
+            <button
+                type="submit"
+                class="auth-resend-btn js-resend-btn"
+                data-cooldown="{{ cooldown_remaining or 0 }}"
+                {% if cooldown_remaining and cooldown_remaining > 0 %}disabled{% endif %}
+            >
+                {% if cooldown_remaining and cooldown_remaining > 0 %}
+                    Resend in {{ cooldown_remaining }}s
+                {% else %}
+                    Resend OTP
+                {% endif %}
+            </button>
+        </form>
+        {% endif %}
+
+        <div class="auth-footer">
+            {% if mode == 'signup_verify' %}
+                Wrong email? <a href="{{ url_for('auth.register') }}">Start over</a>
+            {% else %}
+                Use another email? <a href="{{ url_for('auth.forgot_password') }}">Change email</a>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{{ url_for('static', filename='js/auth.js') }}"></script>
+{% endblock %}

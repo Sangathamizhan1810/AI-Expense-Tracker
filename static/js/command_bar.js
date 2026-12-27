@@ -36,6 +36,11 @@ document.addEventListener('DOMContentLoaded', () => {
     const triggerBtns = document.querySelectorAll('.js-open-cmd');
     const closeBtns = document.querySelectorAll('.js-close-cmd');
 
+    const chooserBackdrop = document.getElementById('entry-chooser-backdrop');
+    const chooserTriggers = document.querySelectorAll('.js-open-entry-chooser');
+    const chooserCloseBtns = document.querySelectorAll('.js-close-entry-chooser');
+    const chooseAiBtn = document.querySelector('.js-choose-ai-entry');
+
     if (!backdrop || !descInput || !amtInput) return;
 
     let isParsed = false;
@@ -57,7 +62,23 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
+    function openChooser() {
+        if (!chooserBackdrop) {
+            openPalette();
+            return;
+        }
+        chooserBackdrop.classList.add('open');
+        if (chooseAiBtn) setTimeout(() => chooseAiBtn.focus(), 50);
+    }
+
+    function closeChooser() {
+        if (chooserBackdrop) {
+            chooserBackdrop.classList.remove('open');
+        }
+    }
+
     function openPalette() {
+        closeChooser();
         backdrop.classList.add('open');
         descInput.value = '';
         amtInput.value = '';
@@ -389,14 +410,48 @@ document.addEventListener('DOMContentLoaded', () => {
     descInput.addEventListener('keydown', handleEnter);
     amtInput.addEventListener('keydown', handleEnter);
 
-    // Escape key closes modal
+    // Escape key closes active modal
     window.addEventListener('keydown', (e) => {
-        if (e.key === 'Escape' && backdrop.classList.contains('open')) {
-            closePalette();
+        if (e.key === 'Escape') {
+            if (backdrop.classList.contains('open')) {
+                closePalette();
+            } else if (chooserBackdrop && chooserBackdrop.classList.contains('open')) {
+                closeChooser();
+            }
         }
     });
 
-    // Open triggers
+    // Unified entry chooser triggers
+    chooserTriggers.forEach(btn => {
+        btn.addEventListener('click', (e) => {
+            e.preventDefault();
+            openChooser();
+        });
+    });
+
+    chooserCloseBtns.forEach(btn => {
+        btn.addEventListener('click', (e) => {
+            e.preventDefault();
+            closeChooser();
+        });
+    });
+
+    if (chooserBackdrop) {
+        chooserBackdrop.addEventListener('click', (e) => {
+            if (e.target === chooserBackdrop) {
+                closeChooser();
+            }
+        });
+    }
+
+    if (chooseAiBtn) {
+        chooseAiBtn.addEventListener('click', (e) => {
+            e.preventDefault();
+            openPalette();
+        });
+    }
+
+    // Direct Quick Add open triggers (if any)
     triggerBtns.forEach(btn => {
         btn.addEventListener('click', (e) => {
             e.preventDefault();

@@ -51,7 +51,8 @@ async function runTests() {
         // TC-01: Modal Open & Close Lifecycle
         // ----------------------------------------------------
         console.log('\n🧪 TC-01: Modal Open & Close Lifecycle');
-        await page.locator('button.cmd-trigger-btn.js-open-cmd').click();
+        await page.locator('#topbar-add-expense-btn').click();
+        await page.locator('#choose-ai-entry-btn').click();
         
         let isOpen = await page.locator('#cmd-palette-backdrop').evaluate(el => el.classList.contains('open'));
         assert(isOpen === true, 'Quick Add modal opened on trigger click');
@@ -69,7 +70,8 @@ async function runTests() {
         assert(isOpen === false, 'Escape key cleanly dismisses modal');
 
         // Re-open for subsequent tests
-        await page.locator('button.cmd-trigger-btn.js-open-cmd').click();
+        await page.locator('#topbar-add-expense-btn').click();
+        await page.locator('#choose-ai-entry-btn').click();
 
         // ----------------------------------------------------
         // TC-02: Suggestion Chips Pre-filling

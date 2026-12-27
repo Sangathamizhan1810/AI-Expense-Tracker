@@ -1,0 +1,41 @@
+{
+  "$schema": "./worker/node_modules/wrangler/config-schema.json",
+  "name": "sanga-expenses",
+  "main": "worker/src/index.ts",
+  "compatibility_date": "2026-12-27",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": true,
+  "assets": {
+    "directory": "worker/public",
+    "binding": "ASSETS"
+  },
+  "build": {
+    "command": "node -e \"const f=require('fs'),c=require('child_process');c.execFileSync('node',[f.existsSync('worker/scripts/sync-assets.mjs')?'worker/scripts/sync-assets.mjs':'scripts/sync-assets.mjs'],{stdio:'inherit'})\""
+  },
+  "observability": {
+    "enabled": true,
+    "logs": {
+      "enabled": true,
+      "head_sampling_rate": 1
+    },
+    "traces": {
+      "enabled": true,
+      "head_sampling_rate": 0.1
+    }
+  },
+  "vars": {
+    "APP_NAME": "Sanga Expense's",
+    "SUPABASE_URL": "https://vbqukvtjijuecqjtrota.supabase.co",
+    "DEMO_LOGIN_ENABLED": "True",
+    "DEMO_LOGIN_USERNAME": "admin",
+    "DEMO_LOGIN_EMAIL": "admin@expenseai.local",
+    "OTP_EXPIRY_MINUTES": "10",
+    "OTP_RESEND_COOLDOWN_SECONDS": "60",
+    "OTP_MAX_ATTEMPTS": "5",
+    "LOGIN_MAX_ATTEMPTS": "5",
+    "LOGIN_LOCKOUT_MINUTES": "15",
+    "MAIL_SERVER": "smtp.gmail.com",
+    "MAIL_PORT": "465",
+    "MAIL_SENDER_NAME": "Sanga Expense's"
+  }
+}

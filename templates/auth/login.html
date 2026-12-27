@@ -8,42 +8,53 @@
         <div class="auth-header">
             <div class="brand-icon" style="margin: 0 auto var(--space-md); width: 48px; height: 48px; font-size: 1.5rem;">₹</div>
             <h1>Welcome Back</h1>
-            <p>Sign in to your ExpenseAI account to continue</p>
+            <p>Sign in to your Sanga Expense's account to continue</p>
         </div>
 
-        <form action="{{ url_for('auth.login', next=next) }}" method="POST" class="auth-form" novalidate>
+        <form action="{{ url_for('auth.login', next=next) }}" method="POST" class="auth-form js-auth-form">
             {% if next %}
                 <input type="hidden" name="next" value="{{ next }}">
             {% endif %}
 
             <div class="form-group">
-                <label for="email" class="form-label">Email Address</label>
+                <label for="email" class="form-label">Email or Username</label>
                 <input
-                    type="email"
+                    type="text"
                     id="email"
                     name="email"
                     class="form-input"
-                    placeholder="name@example.com"
+                    placeholder="name@example.com or admin"
                     value="{{ email or '' }}"
+                    inputmode="email"
                     required
-                    autocomplete="email"
+                    autocomplete="username"
                     autofocus
                 >
             </div>
 
             <div class="form-group">
-                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--space-sm);">
+                <div class="auth-label-row">
                     <label for="password" class="form-label" style="margin-bottom: 0;">Password</label>
+                    <a href="{{ url_for('auth.forgot_password') }}" class="auth-inline-link">Forgot password?</a>
                 </div>
-                <input
-                    type="password"
-                    id="password"
-                    name="password"
-                    class="form-input"
-                    placeholder="Enter your password"
-                    required
-                    autocomplete="current-password"
-                >
+                <div class="auth-password-wrap">
+                    <input
+                        type="password"
+                        id="password"
+                        name="password"
+                        class="form-input auth-password-input"
+                        placeholder="Enter your password"
+                        required
+                        autocomplete="current-password"
+                    >
+                    <button
+                        type="button"
+                        class="auth-toggle-btn js-toggle-password"
+                        data-target="password"
+                        aria-label="Show password"
+                        title="Show password"
+                    >Show</button>
+                </div>
             </div>
 
             <div class="form-group" style="display: flex; align-items: center; gap: var(--space-sm); margin-bottom: var(--space-xl);">
@@ -53,11 +64,28 @@
                 </label>
             </div>
 
-            <button type="submit" class="btn btn--primary btn--block btn--lg">
+            <button type="submit" class="btn btn--primary btn--block btn--lg js-submit-btn">
                 <span>Sign In</span>
                 <span aria-hidden="true">&rarr;</span>
             </button>
         </form>
+
+        {% if config.DEMO_LOGIN_ENABLED %}
+        <div class="auth-demo-box" id="auth-demo-box">
+            <div class="auth-demo-info">
+                <span class="auth-demo-badge">Pre-launch Inspection</span>
+                <span class="auth-demo-creds">
+                    Username: <code>{{ config.DEMO_LOGIN_USERNAME }}</code> &bull;
+                    Password: <code>{{ config.DEMO_LOGIN_PASSWORD }}</code>
+                </span>
+            </div>
+            <button
+                type="button"
+                class="btn btn--secondary btn--sm"
+                onclick="document.getElementById('email').value='{{ config.DEMO_LOGIN_USERNAME }}';document.getElementById('password').value='{{ config.DEMO_LOGIN_PASSWORD }}';"
+            >Fill</button>
+        </div>
+        {% endif %}
 
         <div class="auth-footer">
             Don't have an account yet?
@@ -65,4 +93,8 @@
         </div>
     </div>
 </div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{{ url_for('static', filename='js/auth.js') }}"></script>
 {% endblock %}

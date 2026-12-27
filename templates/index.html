@@ -1,71 +1,347 @@
 {% extends "base.html" %}
 
-{% block title %}Home{% endblock %}
+{% block title %}Sanga Expense's{% endblock %}
 
 {% block content %}
-<!-- ── Hero Section ──────────────────────────────── -->
-<section class="hero" id="hero">
+{% set ss = supabase_storage if supabase_storage is defined and supabase_storage else {} %}
+{% set ss_status = ss.get('status', 'checking') %}
+{% set ss_pct = (ss.get('db_used_pct', 0) or 0) | float %}
+
+<section class="hero hero--minimal" id="hero">
     <div class="hero-content">
-        <span class="hero-badge">🤖 AI-Powered Finance Tracking</span>
-        <h1 class="hero-title">
-            Track Every Rupee.<br>
-            <span class="gradient-text">Powered by AI.</span>
-        </h1>
-        <p class="hero-subtitle">
-            Log expenses in plain English, get automatic categorization,
-            real-time budget alerts, and actionable spending insights — all offline, all free.
-        </p>
+        <div class="hero-brand-lockup">
+            <span class="brand-icon hero-brand-glyph" aria-hidden="true">₹</span>
+            <h1 class="hero-title hero-title--brand">Sanga Expense's</h1>
+        </div>
+
         <div class="hero-actions">
             <a href="{{ url_for('auth.register') }}" class="btn btn--primary btn--lg" id="cta-register">
-                Get Started Free
+                Get Started
             </a>
             <a href="{{ url_for('auth.login') }}" class="btn btn--secondary btn--lg" id="cta-login">
-                Sign In →
+                Sign In
             </a>
+            <button type="button" class="btn btn--secondary btn--lg js-pwa-install" id="cta-download-app">
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                    <polyline points="7 10 12 15 17 10"/>
+                    <line x1="12" y1="15" x2="12" y2="3"/>
+                </svg>
+                <span>Download</span>
+            </button>
+        </div>
+
+        <!-- ── Live Supabase Storage Status Panel ───────── -->
+        <div class="storage-panel card" id="supabase-storage-panel" aria-live="polite">
+            <div class="storage-panel-header">
+                <div class="storage-panel-title-group">
+                    <span
+                        class="storage-live-dot {% if ss_status == 'live' %}is-live{% elif ss_status in ('error', 'offline') %}is-error{% elif ss_status == 'unconfigured' %}is-warn{% else %}is-checking{% endif %}"
+                        id="storage-live-dot"
+                        aria-hidden="true"
+                    ></span>
+                    <div class="storage-panel-heading">
+                        <h2 class="storage-panel-title">Live Supabase Storage</h2>
+                        <p class="storage-panel-subtitle" id="storage-status-text">
+                            {% if ss_status == 'live' %}
+                                Connected to Supabase Postgres{% if ss.get('project_ref') %} &middot; {{ ss.get('project_ref') }}{% endif %}
+                            {% elif ss_status == 'unconfigured' %}
+                                Supabase unconfigured &mdash; local fallback active
+                            {% elif ss_status == 'error' %}
+                                {{ ss.get('error') or 'Unable to reach Supabase storage telemetry' }}
+                            {% else %}
+                                Connecting to Supabase storage telemetry…
+                            {% endif %}
+                        </p>
+                    </div>
+                </div>
+
+                <div class="storage-panel-meta">
+                    <span
+                        class="storage-status-badge {% if ss_status == 'live' %}is-live{% elif ss_status in ('error', 'offline') %}is-error{% elif ss_status == 'unconfigured' %}is-warn{% else %}is-checking{% endif %}"
+                        id="storage-status-badge"
+                    >
+                        {% if ss_status == 'live' %}
+                            Live
+                        {% elif ss_status == 'unconfigured' %}
+                            Local
+                        {% elif ss_status == 'error' %}
+                            Offline
+                        {% else %}
+                            Checking
+                        {% endif %}
+                    </span>
+                    <button
+                        type="button"
+                        class="storage-refresh-btn"
+                        id="storage-refresh-btn"
+                        title="Refresh live storage"
+                        aria-label="Refresh Supabase storage telemetry"
+                    >
+                        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <polyline points="23 4 23 10 17 10"/>
+                            <polyline points="1 20 1 14 7 14"/>
+                            <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/>
+                        </svg>
+                    </button>
+                </div>
+            </div>
+
+            <div class="storage-metrics-grid">
+                <div class="storage-metric-box">
+                    <span class="storage-metric-label">Used Storage</span>
+                    <strong class="storage-metric-value" id="storage-used-value">
+                        {% if ss.get('total_used_mb') is not none %}
+                            {{ '%.2f'|format(ss.get('total_used_mb', 0)|float) }} MB
+                        {% else %}
+                            &mdash;
+                        {% endif %}
+                    </strong>
+                    <span class="storage-metric-sub" id="storage-used-sub">
+                        {% if ss.get('db_used_mb') is not none %}
+                            DB {{ '%.2f'|format(ss.get('db_used_mb', 0)|float) }} MB &middot; Files {{ '%.2f'|format(ss.get('file_used_mb', 0)|float) }} MB
+                        {% else %}
+                            Awaiting live telemetry
+                        {% endif %}
+                    </span>
+                </div>
+
+                <div class="storage-metric-box">
+                    <span class="storage-metric-label">Available Storage</span>
+                    <strong class="storage-metric-value" id="storage-available-value">
+                        {% if ss.get('total_available_mb') is not none %}
+                            {{ '%.2f'|format(ss.get('total_available_mb', 0)|float) }} MB
+                        {% else %}
+                            &mdash;
+                        {% endif %}
+                    </strong>
+                    <span class="storage-metric-sub" id="storage-available-sub">
+                        {% if ss.get('total_quota_mb') is not none %}
+                            of {{ '%.0f'|format(ss.get('total_quota_mb', 1524)|float) }} MB free-tier quota
+                        {% else %}
+                            500 MB DB + 1024 MB Files
+                        {% endif %}
+                    </span>
+                </div>
+
+                <div class="storage-metric-box">
+                    <span class="storage-metric-label">Database Quota</span>
+                    <strong class="storage-metric-value" id="storage-db-value">
+                        {% if ss.get('db_used_mb') is not none %}
+                            {{ '%.2f'|format(ss.get('db_used_mb', 0)|float) }} / {{ '%.0f'|format(ss.get('db_quota_mb', 500)|float) }} MB
+                        {% else %}
+                            &mdash;
+                        {% endif %}
+                    </strong>
+                    <span class="storage-metric-sub" id="storage-db-available-sub">
+                        {% if ss.get('db_available_mb') is not none %}
+                            {{ '%.2f'|format(ss.get('db_available_mb', 500)|float) }} MB free{% if ss.get('total_rows') is not none %} &middot; {{ ss.get('total_rows') }} rows{% endif %}
+                        {% else %}
+                            Postgres database size
+                        {% endif %}
+                    </span>
+                </div>
+            </div>
+
+            <div class="storage-progress-wrap">
+                <div class="storage-progress-header">
+                    <span>Database Capacity Used</span>
+                    <span class="storage-progress-pct" id="storage-pct-label">
+                        {{ '%.2f'|format(ss_pct) }}%
+                    </span>
+                </div>
+                <div
+                    class="storage-progress-track"
+                    role="progressbar"
+                    aria-label="Database storage utilization"
+                    aria-valuemin="0"
+                    aria-valuemax="100"
+                    aria-valuenow="{{ '%.2f'|format(ss_pct) }}"
+                    id="storage-progress-bar"
+                >
+                    <div
+                        class="storage-progress-fill {% if ss_pct >= 95 %}is-danger{% elif ss_pct >= 80 %}is-warning{% endif %}"
+                        id="storage-progress-fill"
+                        style="width: {{ [ss_pct, 100]|min }}%;"
+                    ></div>
+                </div>
+            </div>
+
+            <div class="storage-panel-footer">
+                <span class="storage-tables-summary" id="storage-tables-summary">
+                    {% if ss.get('tables') %}
+                        {% for tbl, cnt in ss.get('tables', {}).items() %}{{ tbl }}: {{ cnt }}{% if not loop.last %} &middot; {% endif %}{% endfor %}
+                    {% else %}
+                        Auto-refreshes every 15s
+                    {% endif %}
+                </span>
+                <span class="storage-updated-at" id="storage-updated-at">
+                    {% if ss.get('fetched_at') %}Updated {{ ss.get('fetched_at') }}{% else %}Live poll active{% endif %}
+                </span>
+            </div>
         </div>
     </div>
 </section>
+{% endblock %}
 
-<!-- ── Features Section ─────────────────────────── -->
-<section class="features" id="features">
-    <div class="features-header">
-        <h2>Why <span class="gradient-text">ExpenseAI</span>?</h2>
-        <p>Three pillars that make personal finance effortless.</p>
-    </div>
+{% block extra_js %}
+<script>
+(function () {
+    const STORAGE_ENDPOINT = '/api/supabase-storage';
+    const REFRESH_INTERVAL_MS = 15000;
 
-    <div class="features-grid">
-        <!-- Feature 1: Smart Categorization -->
-        <div class="card feature-card" id="feature-ai">
-            <div class="feature-icon feature-icon--ai">🧠</div>
-            <h3>Smart Categorization</h3>
-            <p>
-                Type <em>"Swiggy 250"</em> or <em>"bus ticket 30"</em> — 
-                our trained AI reads your sentence, extracts the amount,
-                and assigns the right category instantly.
-            </p>
-        </div>
+    const liveDot = document.getElementById('storage-live-dot');
+    const statusBadge = document.getElementById('storage-status-badge');
+    const statusText = document.getElementById('storage-status-text');
+    const usedVal = document.getElementById('storage-used-value');
+    const usedSub = document.getElementById('storage-used-sub');
+    const availVal = document.getElementById('storage-available-value');
+    const availSub = document.getElementById('storage-available-sub');
+    const dbVal = document.getElementById('storage-db-value');
+    const dbAvailSub = document.getElementById('storage-db-available-sub');
+    const pctLabel = document.getElementById('storage-pct-label');
+    const progressBar = document.getElementById('storage-progress-bar');
+    const progressFill = document.getElementById('storage-progress-fill');
+    const tablesSummary = document.getElementById('storage-tables-summary');
+    const updatedAt = document.getElementById('storage-updated-at');
+    const refreshBtn = document.getElementById('storage-refresh-btn');
 
-        <!-- Feature 2: Budget Alerts -->
-        <div class="card feature-card" id="feature-budget">
-            <div class="feature-icon feature-icon--budget">🔔</div>
-            <h3>Budget Alerts</h3>
-            <p>
-                Set monthly limits for Food, Travel, Shopping, and more. 
-                Get warned at 80% and alerted when you overshoot — 
-                so surprises end before the money does.
-            </p>
-        </div>
+    if (!liveDot) return;
 
-        <!-- Feature 3: Visual Insights -->
-        <div class="card feature-card" id="feature-insights">
-            <div class="feature-icon feature-icon--insights">📊</div>
-            <h3>Visual Insights</h3>
-            <p>
-                Charts that tell your money's story — category breakdowns,
-                monthly trends, and plain-English observations 
-                powered by your own numbers, not guesses.
-            </p>
-        </div>
-    </div>
-</section>
+    function fmtMb(val) {
+        const num = Number(val);
+        return Number.isFinite(num) ? num.toFixed(2) : '0.00';
+    }
+
+    function fmtTime(isoStr) {
+        if (!isoStr) {
+            return 'Updated ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+        }
+        const parsed = new Date(isoStr);
+        if (Number.isNaN(parsed.getTime())) {
+            return 'Updated ' + isoStr;
+        }
+        return 'Updated ' + parsed.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    }
+
+    function applyStatusClass(el, stateClass) {
+        if (!el) return;
+        el.classList.remove('is-live', 'is-warn', 'is-error', 'is-checking');
+        el.classList.add(stateClass);
+    }
+
+    function renderStorage(data) {
+        if (!data || typeof data !== 'object') return;
+
+        const status = data.status || (data.success ? 'live' : 'error');
+        let stateClass = 'is-checking';
+        let badgeText = 'Checking';
+        let subtitle = 'Connecting to Supabase storage telemetry…';
+
+        if (status === 'live') {
+            stateClass = 'is-live';
+            badgeText = 'Live';
+            subtitle = data.project_ref
+                ? 'Connected to Supabase Postgres · ' + data.project_ref
+                : 'Connected to Supabase Postgres';
+        } else if (status === 'unconfigured') {
+            stateClass = 'is-warn';
+            badgeText = 'Local';
+            subtitle = 'Supabase unconfigured — local fallback active';
+        } else if (status === 'error' || status === 'offline') {
+            stateClass = 'is-error';
+            badgeText = 'Offline';
+            subtitle = data.error || 'Unable to reach Supabase storage telemetry';
+        }
+
+        applyStatusClass(liveDot, stateClass);
+        applyStatusClass(statusBadge, stateClass);
+        statusBadge.textContent = badgeText;
+        statusText.textContent = subtitle;
+
+        if (data.total_used_mb !== undefined && data.total_used_mb !== null) {
+            usedVal.textContent = fmtMb(data.total_used_mb) + ' MB';
+        }
+        if (data.db_used_mb !== undefined && data.file_used_mb !== undefined) {
+            usedSub.textContent = 'DB ' + fmtMb(data.db_used_mb) + ' MB · Files ' + fmtMb(data.file_used_mb) + ' MB';
+        }
+
+        if (data.total_available_mb !== undefined && data.total_available_mb !== null) {
+            availVal.textContent = fmtMb(data.total_available_mb) + ' MB';
+        }
+        if (data.total_quota_mb !== undefined && data.total_quota_mb !== null) {
+            availSub.textContent = 'of ' + Math.round(Number(data.total_quota_mb)) + ' MB free-tier quota';
+        }
+
+        if (data.db_used_mb !== undefined && data.db_quota_mb !== undefined) {
+            dbVal.textContent = fmtMb(data.db_used_mb) + ' / ' + Math.round(Number(data.db_quota_mb)) + ' MB';
+        }
+        if (data.db_available_mb !== undefined) {
+            const rowsSuffix = data.total_rows !== undefined && data.total_rows !== null
+                ? ' · ' + data.total_rows + ' rows'
+                : '';
+            dbAvailSub.textContent = fmtMb(data.db_available_mb) + ' MB free' + rowsSuffix;
+        }
+
+        const pct = Math.max(0, Math.min(100, Number(data.db_used_pct || 0)));
+        pctLabel.textContent = pct.toFixed(2) + '%';
+        progressFill.style.width = pct.toFixed(2) + '%';
+        progressFill.classList.remove('is-warning', 'is-danger');
+        if (pct >= 95) {
+            progressFill.classList.add('is-danger');
+        } else if (pct >= 80) {
+            progressFill.classList.add('is-warning');
+        }
+        if (progressBar) {
+            progressBar.setAttribute('aria-valuenow', pct.toFixed(2));
+        }
+
+        if (data.tables && typeof data.tables === 'object') {
+            const parts = Object.entries(data.tables).map(function (entry) {
+                return entry[0] + ': ' + entry[1];
+            });
+            tablesSummary.textContent = parts.length ? parts.join(' · ') : 'Auto-refreshes every 15s';
+        }
+
+        updatedAt.textContent = fmtTime(data.fetched_at);
+    }
+
+    async function fetchStorageStats() {
+        if (refreshBtn) {
+            refreshBtn.classList.add('is-spinning');
+        }
+        try {
+            const res = await fetch(STORAGE_ENDPOINT, {
+                method: 'GET',
+                headers: { 'Accept': 'application/json' },
+                cache: 'no-store'
+            });
+            if (!res.ok) {
+                throw new Error('HTTP ' + res.status);
+            }
+            const payload = await res.json();
+            renderStorage(payload);
+        } catch (_err) {
+            if (statusBadge && statusBadge.textContent.trim() === 'Checking') {
+                applyStatusClass(liveDot, 'is-error');
+                applyStatusClass(statusBadge, 'is-error');
+                statusBadge.textContent = 'Offline';
+                statusText.textContent = 'Live storage endpoint unavailable';
+            }
+        } finally {
+            if (refreshBtn) {
+                refreshBtn.classList.remove('is-spinning');
+            }
+        }
+    }
+
+    document.addEventListener('DOMContentLoaded', function () {
+        if (refreshBtn) {
+            refreshBtn.addEventListener('click', fetchStorageStats);
+        }
+        fetchStorageStats();
+        setInterval(fetchStorageStats, REFRESH_INTERVAL_MS);
+    });
+})();
+</script>
 {% endblock %}

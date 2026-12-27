@@ -8,25 +8,10 @@
         <div class="auth-header">
             <div class="brand-icon" style="margin: 0 auto var(--space-md); width: 48px; height: 48px; font-size: 1.5rem;">₹</div>
             <h1>Create Account</h1>
-            <p>Join ExpenseAI to start managing your finances smartly</p>
+            <p>Sign up for Sanga Expense's with your email — we'll send a 6-digit OTP to verify it</p>
         </div>
 
-        <form action="{{ url_for('auth.register') }}" method="POST" class="auth-form" novalidate>
-            <div class="form-group">
-                <label for="name" class="form-label">Full Name</label>
-                <input
-                    type="text"
-                    id="name"
-                    name="name"
-                    class="form-input"
-                    placeholder="e.g. John Doe"
-                    value="{{ name or '' }}"
-                    required
-                    autocomplete="name"
-                    autofocus
-                >
-            </div>
-
+        <form action="{{ url_for('auth.register') }}" method="POST" class="auth-form js-auth-form">
             <div class="form-group">
                 <label for="email" class="form-label">Email Address</label>
                 <input
@@ -38,37 +23,63 @@
                     value="{{ email or '' }}"
                     required
                     autocomplete="email"
+                    autofocus
                 >
             </div>
 
             <div class="form-group">
                 <label for="password" class="form-label">Password</label>
-                <input
-                    type="password"
-                    id="password"
-                    name="password"
-                    class="form-input"
-                    placeholder="At least 6 characters"
-                    required
-                    autocomplete="new-password"
-                >
+                <div class="auth-password-wrap">
+                    <input
+                        type="password"
+                        id="password"
+                        name="password"
+                        class="form-input auth-password-input js-strength-source"
+                        placeholder="At least 6 characters"
+                        minlength="6"
+                        required
+                        autocomplete="new-password"
+                    >
+                    <button
+                        type="button"
+                        class="auth-toggle-btn js-toggle-password"
+                        data-target="password"
+                        aria-label="Show password"
+                        title="Show password"
+                    >Show</button>
+                </div>
+                <div class="auth-strength" id="password-strength" aria-live="polite">
+                    <div class="auth-strength-bar"><span id="password-strength-fill"></span></div>
+                    <span class="auth-strength-label" id="password-strength-text">Use 6+ characters with letters and numbers</span>
+                </div>
             </div>
 
             <div class="form-group">
                 <label for="confirm_password" class="form-label">Confirm Password</label>
-                <input
-                    type="password"
-                    id="confirm_password"
-                    name="confirm_password"
-                    class="form-input"
-                    placeholder="Re-enter your password"
-                    required
-                    autocomplete="new-password"
-                >
+                <div class="auth-password-wrap">
+                    <input
+                        type="password"
+                        id="confirm_password"
+                        name="confirm_password"
+                        class="form-input auth-password-input js-confirm-target"
+                        placeholder="Re-enter your password"
+                        minlength="6"
+                        required
+                        autocomplete="new-password"
+                    >
+                    <button
+                        type="button"
+                        class="auth-toggle-btn js-toggle-password"
+                        data-target="confirm_password"
+                        aria-label="Show password"
+                        title="Show password"
+                    >Show</button>
+                </div>
+                <div class="form-hint" id="password-match-hint"></div>
             </div>
 
-            <button type="submit" class="btn btn--primary btn--block btn--lg" style="margin-top: var(--space-md);">
-                <span>Create Account</span>
+            <button type="submit" class="btn btn--primary btn--block btn--lg js-submit-btn" style="margin-top: var(--space-md);">
+                <span>Send Verification OTP</span>
                 <span aria-hidden="true">&rarr;</span>
             </button>
         </form>
@@ -79,4 +90,8 @@
         </div>
     </div>
 </div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{{ url_for('static', filename='js/auth.js') }}"></script>
 {% endblock %}

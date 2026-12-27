@@ -20,6 +20,7 @@ specified for the AI-Based Information System mini-project:
 
 import io
 import os
+import re
 import tempfile
 import unittest
 from werkzeug.security import check_password_hash
@@ -49,6 +50,8 @@ class TestSystemUAT13Cases(unittest.TestCase):
         self.app = create_app()
         self.app.config['DATABASE'] = self.db_path
         self.app.config['TESTING'] = True
+        self.app.config['MAIL_SUPPRESS_SEND'] = True
+        self.app.config['OTP_RESEND_COOLDOWN_SECONDS'] = 0
         self.client = self.app.test_client()
 
         with self.app.app_context():
@@ -67,7 +70,7 @@ class TestSystemUAT13Cases(unittest.TestCase):
 
     # ── TC-01: User Registration with Valid Credentials ──────────────────
     def test_tc01_user_registration_valid(self):
-        """TC-01: User can register successfully; password is encrypted with pbkdf2:sha256."""
+        """TC-01: User registers via OTP email verification; password is encrypted with pbkdf2:sha256."""
         res = self.client.post('/auth/register', data={
             'name': 'Rahul Sharma',
             'email': 'rahul@example.com',
@@ -76,12 +79,24 @@ class TestSystemUAT13Cases(unittest.TestCase):
         }, follow_redirects=False)
 
         self.assertEqual(res.status_code, 302)
-        self.assertIn('/login', res.headers['Location'])
+        self.assertIn('/verify-email', res.headers['Location'])
+
+        outbox = self.app.extensions.get('mail_outbox', [])
+        self.assertEqual(len(outbox), 1)
+        otp = re.search(r'OTP Code:\s*(\d{6})', outbox[-1]['text']).group(1)
+
+        verify_res = self.client.post('/auth/verify-email', data={
+            'email': 'rahul@example.com',
+            'otp': otp
+        }, follow_redirects=False)
+        self.assertEqual(verify_res.status_code, 302)
+        self.assertIn('/dashboard', verify_res.headers['Location'])
 
         with self.app.app_context():
             user = get_user_by_email('rahul@example.com')
             self.assertIsNotNone(user)
             self.assertEqual(user['name'], 'Rahul Sharma')
+            self.assertEqual(user['is_verified'], 1)
             # Verify password hash
             self.assertNotEqual(user['password_hash'], 'SecurePassword123')
             self.assertTrue(check_password_hash(user['password_hash'], 'SecurePassword123'))
@@ -273,18 +288,19 @@ class TestSystemUAT13Cases(unittest.TestCase):
 
     # ── TC-12: Visual Analytics Dashboard Metrics & Visualizations ────────
     def test_tc12_analytics_dashboard_metrics(self):
-        """TC-12: Full analytics payload generates valid KPI, donut, trend line, and bar chart data."""
+        """TC-12: Full analytics payload generates valid Last 3 Months Audit KPI, donut, trend line, and bar chart data."""
         with self.app.app_context():
             user = create_user("Vikram", "vikram@example.com", "Password123")
             user_id = user['id']
 
-            create_expense(user_id, self.cat_map['Food'], 400.0, "2026-10-01")
+            create_expense(user_id, self.cat_map['Food'], 400.0, "2026-08-01")
             create_expense(user_id, self.cat_map['Travel'], 600.0, "2026-10-02")
             set_or_update_budget(user_id, self.cat_map['Travel'], "2026-10", 800.0)
 
             payload = get_full_dashboard_payload(user_id, "2026-10")
 
-            # 1. KPIs
+            # 1. KPIs & 3-month audit window
+            self.assertEqual(payload['audit_window']['label'], 'Aug–Oct 2026')
             self.assertEqual(payload['kpis']['total_spent'], 1000.0)
             self.assertEqual(payload['kpis']['top_category']['name'], 'Travel')
 
@@ -300,28 +316,31 @@ class TestSystemUAT13Cases(unittest.TestCase):
 
     # ── TC-13: Spending Insights Engine ───────────────────────────────────
     def test_tc13_spending_insights_engine(self):
-        """TC-13: Deterministic month-over-month observations and actionable recommendations."""
+        """TC-13: Deterministic 3-month comparison observations and actionable recommendations."""
         with self.app.app_context():
             user = create_user("Ananya", "ananya@example.com", "Password123")
             user_id = user['id']
 
-            # Prior month: September (Food 1000)
-            create_expense(user_id, self.cat_map['Food'], 1000.0, "2026-09-10")
+            # Prior 3-month window (May–Jul): Food 1000
+            create_expense(user_id, self.cat_map['Food'], 1000.0, "2026-06-10")
 
-            # Current month: October (Food 1500 -> +50% increase)
-            create_expense(user_id, self.cat_map['Food'], 1500.0, "2026-10-10")
-            set_or_update_budget(user_id, self.cat_map['Food'], "2026-10", 1200.0)  # exceeded by 300
+            # Current 3-month window (Aug–Oct): Food 1500 -> +50% increase
+            create_expense(user_id, self.cat_map['Food'], 500.0, "2026-08-10")
+            create_expense(user_id, self.cat_map['Food'], 1000.0, "2026-10-10")
+            set_or_update_budget(user_id, self.cat_map['Food'], "2026-09", 600.0)
+            set_or_update_budget(user_id, self.cat_map['Food'], "2026-10", 600.0)  # 3-month limit 1200, exceeded by 300
 
             insights = generate_spending_insights(user_id, "2026-10")
 
             self.assertTrue(insights['has_enough_data'])
+            self.assertEqual(insights['window_label'], 'Aug–Oct 2026')
             # Verify observations
             obs_joined = " ".join([o['text'] for o in insights['observations']])
             self.assertIn("50.0% higher", obs_joined)
 
             # Verify budget recommendation
             tip_joined = " ".join([t['text'] for t in insights['savings_tips']])
-            self.assertIn("Food has surpassed your monthly limit by ₹300.00", tip_joined)
+            self.assertIn("Food has surpassed your 3-month limit by ₹300.00", tip_joined)
 
 
 if __name__ == '__main__':

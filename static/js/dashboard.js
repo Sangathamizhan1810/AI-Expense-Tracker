@@ -1,8 +1,8 @@
 /**
- * AI-Based Expense Tracker — Dashboard Controller
- * ================================================
+ * AI-Based Expense Tracker — Dashboard Controller (Last 3 Months Audit)
+ * =====================================================================
  * Renders and manages Chart.js interactive charts (Donut, Line, Bar),
- * tooltips, month navigation, and empty-state fallbacks.
+ * Last 3 Months Audit tooltips/labels, month navigation, and empty-state fallbacks.
  */
 
 document.addEventListener('DOMContentLoaded', function () {
@@ -18,7 +18,14 @@ document.addEventListener('DOMContentLoaded', function () {
         return;
     }
 
-    const { kpis, category_distribution, spending_trends, budget_vs_actual } = dashboardData;
+    const { kpis, category_distribution, spending_trends, budget_vs_actual, audit_window } = dashboardData;
+    const windowLabel = (audit_window && audit_window.label) || (kpis && kpis.window_label) || 'Last 3 Months';
+    const auditMonths = (audit_window && audit_window.months) || (kpis && kpis.window_months) || [];
+
+    const auditBadge = document.getElementById('dashboard-audit-badge');
+    if (auditBadge && windowLabel) {
+        auditBadge.textContent = `Last 3 Months Audit · ${windowLabel}`;
+    }
 
     // ── Chart.js Dual-Theme Color Adapter ───────────────
     function getThemeColors(theme) {
@@ -82,6 +89,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 data: {
                     labels: category_distribution.labels,
                     datasets: [{
+                        label: `Last 3 Months Audit (${windowLabel})`,
                         data: category_distribution.amounts,
                         backgroundColor: sliceColors,
                         borderColor: themeColors.donutSliceBorder,
@@ -107,6 +115,10 @@ document.addEventListener('DOMContentLoaded', function () {
                         },
                         tooltip: {
                             callbacks: {
+                                title: function (items) {
+                                    const label = items[0] ? items[0].label : '';
+                                    return `${label} · Last 3 Months Audit (${windowLabel})`;
+                                },
                                 label: function (context) {
                                     const value = context.parsed || 0;
                                     const total = category_distribution.total_spent || 1;
@@ -124,6 +136,9 @@ document.addEventListener('DOMContentLoaded', function () {
     // ── Chart 2: 6-Month Spending Trend Line (DASH-03) ──
     const lineCtx = document.getElementById('trendLineChart');
     if (lineCtx) {
+        const trendKeys = spending_trends.keys || [];
+        const pointRadii = trendKeys.map((k) => (auditMonths.includes(k) ? 4 : 2));
+
         lineChart = new Chart(lineCtx, {
             type: 'line',
             data: {
@@ -135,7 +150,8 @@ document.addEventListener('DOMContentLoaded', function () {
                     borderWidth: 2,
                     fill: false,
                     tension: 0.1,
-                    pointRadius: 0,
+                    pointRadius: pointRadii,
+                    pointBackgroundColor: themeColors.lineStroke,
                     pointHoverRadius: 5,
                     pointHoverBackgroundColor: themeColors.linePointHoverBg,
                     pointHoverBorderColor: themeColors.linePointHoverBorder,
@@ -176,6 +192,11 @@ document.addEventListener('DOMContentLoaded', function () {
                     },
                     tooltip: {
                         callbacks: {
+                            afterTitle: function (items) {
+                                const idx = items[0] ? items[0].dataIndex : -1;
+                                const key = trendKeys[idx];
+                                return auditMonths.includes(key) ? `Last 3 Months Audit (${windowLabel})` : '';
+                            },
                             label: function (context) {
                                 const val = context.parsed.y || 0;
                                 return ` Spend: ₹${val.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`;
@@ -187,7 +208,7 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     }
 
-    // ── Chart 3: Budget vs. Actual Bar Chart (DASH-04) ──
+    // ── Chart 3: Last 3 Months Audit Budget vs. Actual Bar Chart (DASH-04) ──
     const barCtx = document.getElementById('budgetBarChart');
     const barEmptyNotice = document.getElementById('bar-empty-notice');
 
@@ -213,7 +234,7 @@ document.addEventListener('DOMContentLoaded', function () {
                     labels: budget_vs_actual.categories,
                     datasets: [
                         {
-                            label: 'Budget Limit',
+                            label: '3-Month Budget Limit',
                             data: budget_vs_actual.budget_amounts,
                             backgroundColor: themeColors.budgetLimitBg,
                             borderColor: themeColors.budgetLimitBorder,
@@ -221,7 +242,7 @@ document.addEventListener('DOMContentLoaded', function () {
                             borderRadius: 2
                         },
                         {
-                            label: 'Actual Spend',
+                            label: '3-Month Actual Spend',
                             data: budget_vs_actual.actual_amounts,
                             backgroundColor: actualColors,
                             borderWidth: 0,
@@ -271,6 +292,9 @@ document.addEventListener('DOMContentLoaded', function () {
                         },
                         tooltip: {
                             callbacks: {
+                                afterTitle: function () {
+                                    return `Last 3 Months Audit (${windowLabel})`;
+                                },
                                 label: function (context) {
                                     const label = context.dataset.label || '';
                                     const val = context.parsed.y || 0;
